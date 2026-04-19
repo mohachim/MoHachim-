@@ -1,0 +1,89 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and role information.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Firebase Auth UID" },
+        "displayName": { "type": "string", "description": "User's full name" },
+        "email": { "type": "string", "description": "User's email address" },
+        "role": { "type": "string", "enum": ["admin", "validator", "user"], "description": "Access level" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Account creation timestamp" },
+        "classLevel": { "type": "string", "description": "User's class level" },
+        "birthDate": { "type": "string", "format": "date", "description": "User's date of birth" },
+        "userType": { "type": "string", "enum": ["student", "professor", "other"], "description": "User's status" },
+        "bio": { "type": "string", "description": "User's biography" },
+        "phoneNumber": { "type": "string", "description": "User's phone number" }
+      },
+      "required": ["uid", "displayName", "email", "role"]
+    },
+    "Resource": {
+      "title": "Resource",
+      "description": "A room or piece of equipment available for booking.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string", "description": "Name of the resource" },
+        "type": { "type": "string", "enum": ["room", "equipment"], "description": "Resource category" },
+        "capacity": { "type": "integer", "description": "Max capacity (for rooms)" },
+        "status": { "type": "string", "enum": ["available", "maintenance", "unavailable"], "description": "Current availability status" },
+        "description": { "type": "string", "description": "Detailed description" },
+        "imageUrl": { "type": "string", "description": "URL to resource image" }
+      },
+      "required": ["name", "type", "status"]
+    },
+    "Booking": {
+      "title": "Booking",
+      "description": "A reservation request for a resource.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "resourceId": { "type": "string", "description": "ID of the booked resource" },
+        "userId": { "type": "string", "description": "ID of the user who booked" },
+        "userDisplayName": { "type": "string", "description": "Name of the user" },
+        "startAt": { "type": "string", "format": "date-time", "description": "Start time of booking" },
+        "endAt": { "type": "string", "format": "date-time", "description": "End time of booking" },
+        "status": { "type": "string", "enum": ["pending", "confirmed", "rejected", "cancelled"], "description": "Current status of the booking" },
+        "purpose": { "type": "string", "description": "Reason for booking" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["resourceId", "userId", "startAt", "endAt", "status"]
+    },
+    "Maintenance": {
+      "title": "Maintenance",
+      "description": "Maintenance records for resources.",
+      "type": "object",
+      "properties": {
+        "resourceId": { "type": "string" },
+        "date": { "type": "string", "format": "date-time" },
+        "reason": { "type": "string" },
+        "adminId": { "type": "string" }
+      },
+      "required": ["resourceId", "date", "reason"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string" },
+        "userId": { "type": "string", "description": "Recipient user ID" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "type": { "type": "string", "enum": ["info", "success", "warning", "error"] },
+        "read": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "link": { "type": "string" }
+      },
+      "required": ["userId", "title", "message", "type", "read", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": "User", "description": "User profiles" },
+    "/resources/{resourceId}": { "schema": "Resource", "description": "Available resources" },
+    "/bookings/{bookingId}": { "schema": "Booking", "description": "Reservation requests" },
+    "/maintenance/{maintenanceId}": { "schema": "Maintenance", "description": "Maintenance history" },
+    "/notifications/{notificationId}": { "schema": "Notification", "description": "User notifications" }
+  }
+}

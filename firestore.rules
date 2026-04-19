@@ -1,0 +1,171 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Fields:
+    //   - uid: string (required)
+    //   - displayName: string (required)
+    //   - email: string (required)
+    //   - role: string (required, ['admin', 'validator', 'user'])
+    //   - createdAt: string (required)
+    //
+    // Collection: resources
+    // Fields:
+    //   - id: string (required)
+    //   - name: string (required)
+    //   - type: string (required, ['room', 'equipment'])
+    //   - capacity: number (optional)
+    //   - status: string (required, ['available', 'maintenance', 'unavailable'])
+    //   - description: string (required)
+    //   - imageUrl: string (optional)
+    //
+    // Collection: bookings
+    // Fields:
+    //   - id: string (required)
+    //   - resourceId: string (required)
+    //   - userId: string (required)
+    //   - userDisplayName: string (required)
+    //   - startAt: string (required)
+    //   - endAt: string (required)
+    //   - status: string (required, ['pending', 'confirmed', 'rejected', 'cancelled'])
+    //   - purpose: string (required)
+    //   - createdAt: string (required)
+    //
+    // Collection: maintenance
+    // Fields:
+    //   - resourceId: string (required)
+    //   - date: string (required)
+    //   - reason: string (required)
+    //   - adminId: string (required)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+    
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && 
+        ((request.auth.token.email == "hachim32mohamed18@gmail.com" && request.auth.token.email_verified == true) ||
+         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'));
+    }
+    
+    function isValidator() {
+      return isAuthenticated() && 
+        ((exists(/databases/$(database)/documents/users/$(request.auth.uid)) && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'validator') || isAdmin());
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function isValidEmail(email) {
+      return email is string && email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(['uid', 'displayName', 'email', 'role', 'createdAt', 'classLevel', 'birthDate', 'userType', 'bio', 'phoneNumber']) &&
+             data.uid is string && data.uid.size() > 0 &&
+             data.displayName is string && data.displayName.size() > 0 && data.displayName.size() < 100 &&
+             isValidEmail(data.email) &&
+             data.role in ['admin', 'validator', 'user'] &&
+             data.createdAt is string &&
+             (!('classLevel' in data) || data.classLevel is string) &&
+             (!('birthDate' in data) || data.birthDate is string) &&
+             (!('userType' in data) || data.userType in ['student', 'professor', 'other']) &&
+             (!('bio' in data) || data.bio is string && data.bio.size() < 500) &&
+             (!('phoneNumber' in data) || data.phoneNumber is string);
+    }
+
+    function isValidResource(data) {
+      return hasOnlyAllowedFields(['id', 'name', 'type', 'capacity', 'status', 'description', 'imageUrl', 'createdAt']) &&
+             (!('id' in data) || data.id is string) &&
+             data.name is string && data.name.size() > 0 && data.name.size() < 100 &&
+             data.type in ['room', 'equipment'] &&
+             (!('capacity' in data) || data.capacity is number || data.capacity == null) &&
+             data.status in ['available', 'maintenance', 'unavailable'] &&
+             data.description is string && data.description.size() < 1000 &&
+             (!('createdAt' in data) || data.createdAt is string);
+    }
+
+    function isValidBooking(data) {
+      return hasOnlyAllowedFields(['id', 'resourceId', 'userId', 'userDisplayName', 'startAt', 'endAt', 'status', 'purpose', 'createdAt']) &&
+             (!('id' in data) || data.id is string) &&
+             (!('resourceId' in data) || data.resourceId is string) &&
+             (!('userId' in data) || data.userId is string) &&
+             (!('userDisplayName' in data) || (data.userDisplayName is string && data.userDisplayName.size() < 100)) &&
+             (!('startAt' in data) || data.startAt is string) &&
+             (!('endAt' in data) || data.endAt is string) &&
+             (!('status' in data) || data.status in ['pending', 'confirmed', 'rejected', 'cancelled']) &&
+             (!('purpose' in data) || (data.purpose is string && data.purpose.size() < 500)) &&
+             (!('createdAt' in data) || data.createdAt is string);
+    }
+
+    function isValidNotification(data) {
+      return hasOnlyAllowedFields(['id', 'userId', 'title', 'message', 'type', 'read', 'createdAt', 'link']) &&
+             (!('id' in data) || data.id is string) &&
+             (!('userId' in data) || data.userId is string) &&
+             (!('title' in data) || (data.title is string && data.title.size() < 200)) &&
+             (!('message' in data) || (data.message is string && data.message.size() < 1000)) &&
+             (!('type' in data) || data.type in ['info', 'success', 'warning', 'error']) &&
+             (!('read' in data) || data.read is bool) &&
+             (!('createdAt' in data) || data.createdAt is string) &&
+             (!('link' in data) || data.link is string);
+    }
+
+    // ===============================================================
+    // Match Rules
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+      allow create: if isAuthenticated() && isOwner(userId) && isValidUser(request.resource.data) && (request.resource.data.role == 'user' || isAdmin());
+      allow update: if isAuthenticated() && (isOwner(userId) || isAdmin()) && isValidUser(request.resource.data) && (isAdmin() || request.resource.data.role == resource.data.role) && (request.resource.data.uid == resource.data.uid);
+    }
+
+    match /resources/{resourceId} {
+      allow read: if isAuthenticated();
+      allow create, update: if isAdmin() && isValidResource(request.resource.data);
+      allow delete: if isAdmin();
+    }
+
+    match /bookings/{bookingId} {
+      allow read: if isAuthenticated(); // Public/semi-private calendar
+      allow create: if isAuthenticated() && isOwner(request.resource.data.userId) && isValidBooking(request.resource.data) && request.resource.data.status == 'pending';
+      allow update: if isAuthenticated() && (
+        (isOwner(resource.data.userId) && request.resource.data.status == 'cancelled' && isValidBooking(request.resource.data)) ||
+        (isValidator() && isValidBooking(request.resource.data))
+      );
+      allow delete: if isAdmin() || isOwner(resource.data.userId);
+    }
+
+    match /maintenance/{maintenanceId} {
+      allow read: if isValidator();
+      allow write: if isAdmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isAuthenticated() && (isAdmin() || (resource != null && request.auth.uid == resource.data.userId));
+      allow create: if isAuthenticated() && (isAdmin() || isValidator() || (request.resource.data.userId == request.auth.uid)) && isValidNotification(request.resource.data);
+      allow update: if isAuthenticated() && (isAdmin() || (resource != null && request.auth.uid == resource.data.userId)) && isValidNotification(request.resource.data);
+      allow delete: if isAuthenticated() && (isAdmin() || (resource != null && request.auth.uid == resource.data.userId));
+    }
+  }
+}

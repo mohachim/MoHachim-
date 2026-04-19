@@ -1,0 +1,5 @@
+{
+  "name": "GE-IT Program",
+  "description": "Système complet de gestion et réservation de salles et matériels avec validation admin et calendrier interactif.",
+  "requestFramePermissions": []
+}
